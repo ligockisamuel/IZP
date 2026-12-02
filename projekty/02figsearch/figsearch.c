@@ -7,6 +7,7 @@
 #include <string.h>
 
 typedef struct {
+    /* Souradnice jsou vzdy v poradi radek, sloupec. */
     size_t radek;
     size_t sloupec;
 } Souradnice;
@@ -14,6 +15,7 @@ typedef struct {
 typedef struct {
     size_t vyska;
     size_t sirka;
+    /* Pixely jsou ulozene po radcich jako jedna souvisla oblast pameti. */
     unsigned char *pixely;
 } Obrazek;
 
@@ -51,6 +53,7 @@ static bool obvod_ctverce_je_cerny(const Obrazek *obrazek, size_t radek,
    pixely. */
 static bool alokuj_obraz(Obrazek *obrazek, size_t vyska, size_t sirka)
 {
+    /* Pred nasobenim hlidame, ze pocet pixelu nepretece pres SIZE_MAX. */
     if (obrazek == NULL || vyska == 0 || sirka == 0 ||
         vyska > SIZE_MAX / sirka) {
         return false;
@@ -84,6 +87,7 @@ static void uvolni_obraz(Obrazek *obrazek)
 static bool ziskej_pixel(const Obrazek *obrazek, size_t radek, size_t sloupec,
                          unsigned char *pixel)
 {
+    /* Neplatna souradnice nesmi vest k pristupu mimo alokovane pole. */
     if (obrazek == NULL || obrazek->pixely == NULL || pixel == NULL ||
         radek >= obrazek->vyska || sloupec >= obrazek->sirka) {
         return false;
@@ -108,6 +112,7 @@ static bool najdi_vodorovnou_usecku(const Obrazek *obrazek,
     Souradnice nejlepsi_zacatek = {0};
     Souradnice nejlepsi_konec = {0};
 
+    /* Po kazdem radku se aktualni usecka pocita znovu od nuly. */
     for (size_t radek = 0; radek < obrazek->vyska; radek++) {
         size_t aktualni_delka = 0;
         size_t zacatek_usecky = 0;
@@ -119,11 +124,13 @@ static bool najdi_vodorovnou_usecku(const Obrazek *obrazek,
             }
 
             if (pixel == 1) {
+                /* Prvni cerna bunka po bile urci zacatek aktualni usecky. */
                 if (aktualni_delka == 0) {
                     zacatek_usecky = sloupec;
                 }
                 aktualni_delka++;
 
+                /* Ukladame jen prisne delsi vysledek, aby zustala prvni shoda. */
                 if (aktualni_delka > nejdelsi_delka) {
                     nejdelsi_delka = aktualni_delka;
                     nejlepsi_zacatek = (Souradnice){radek, zacatek_usecky};
@@ -173,8 +180,9 @@ static bool najdi_svislou_usecku(const Obrazek *obrazek, Souradnice *zacatek,
                 }
                 aktualni_delka++;
 
-                /* Sloupce jdou zleva doprava, takze pri shode delky
-                   rozhoduje jen mensi radek zacatku. */
+                /* Sloupce prochazime zleva doprava. Pri stejnem radku zacatku
+                   je tedy aktualni usecka vzdy pozdejsi a nema prepsat shodu.
+                   Pri stejne delce muze vyhrat jen usecka s mensim radkem. */
                 bool lepsi_usecka =
                     aktualni_delka > nejdelsi_delka ||
                     (aktualni_delka == nejdelsi_delka &&
@@ -207,6 +215,7 @@ static size_t delka_cerneho_useku(const Obrazek *obrazek, size_t radek,
 {
     size_t delka = 0;
     unsigned char pixel;
+    /* Posun je 0 nebo 1; delka zaroven omezuje cteni na hranice obrazku. */
     while (delka < maximum &&
            ziskej_pixel(obrazek, radek + delka * posun_radku,
                         sloupec + delka * posun_sloupce, &pixel) &&
@@ -224,6 +233,7 @@ static bool obvod_ctverce_je_cerny(const Obrazek *obrazek, size_t radek,
     size_t posledni_radek = radek + strana - 1;
     size_t posledni_sloupec = sloupec + strana - 1;
 
+    /* Kontrolujeme horni a dolni hranu. Pro stranu 1 jde o stejny pixel. */
     for (size_t posun = 0; posun < strana; posun++) {
         unsigned char pixel;
         if (!ziskej_pixel(obrazek, radek, sloupec + posun, &pixel) ||
@@ -237,6 +247,7 @@ static bool obvod_ctverce_je_cerny(const Obrazek *obrazek, size_t radek,
             return false;
         }
 
+        /* Rohy bocnich hran uz byly zkontrolovany jako soucast vodorovnych. */
         if (posun > 0 && posun + 1 < strana) {
             if (!ziskej_pixel(obrazek, radek + posun, sloupec, &pixel) ||
                 pixel != 1 ||
@@ -277,6 +288,7 @@ static bool najdi_ctverec(const Obrazek *obrazek, Souradnice *zacatek,
 
             size_t zbyvajici_radky = obrazek->vyska - radek;
             size_t zbyvajici_sloupce = obrazek->sirka - sloupec;
+            /* Ctverec se musi vejit do obou rozmeru od leveho horniho rohu. */
             size_t nejvetsi_mozna_strana = zbyvajici_radky < zbyvajici_sloupce
                                                 ? zbyvajici_radky
                                                 : zbyvajici_sloupce;
@@ -292,6 +304,8 @@ static bool najdi_ctverec(const Obrazek *obrazek, Souradnice *zacatek,
                                               nejvetsi_mozna_strana);
             nejvetsi_mozna_strana = doprava < dolu ? doprava : dolu;
 
+            /* Zkousime od nejvetsi strany dolu; prvni platny je pro roh nejvetsi.
+               Strany mensi nebo rovne dosavadnimu vysledku nelze zlepsit. */
             for (size_t strana = nejvetsi_mozna_strana;
                  strana > nejlepsi_strana; strana--) {
                 if (obvod_ctverce_je_cerny(obrazek, radek, sloupec, strana)) {
@@ -319,6 +333,7 @@ static bool najdi_ctverec(const Obrazek *obrazek, Souradnice *zacatek,
 static bool nacti_rozmer(FILE *soubor, size_t *rozmer)
 {
     int znak;
+    /* Vstup muze pouzivat mezery, tabulatory i konce radku jako oddelovace. */
     do {
         znak = fgetc(soubor);
     } while (znak != EOF && isspace((unsigned char)znak));
@@ -332,6 +347,7 @@ static bool nacti_rozmer(FILE *soubor, size_t *rozmer)
     }
 
     size_t hodnota = 0;
+    /* Cislo skladame zleva doprava; kontrola zabrani preteceni size_t. */
     do {
         size_t cifra = (size_t)(znak - '0');
         if (hodnota > (SIZE_MAX - cifra) / 10) {
@@ -341,6 +357,7 @@ static bool nacti_rozmer(FILE *soubor, size_t *rozmer)
         znak = fgetc(soubor);
     } while (znak >= '0' && znak <= '9');
 
+    /* Za rozmerem musi byt oddelovac nebo konec souboru, ne napr. "12x". */
     if (znak != EOF && !isspace((unsigned char)znak)) {
         return false;
     }
@@ -357,6 +374,7 @@ static bool nacti_rozmer(FILE *soubor, size_t *rozmer)
 static bool nacti_pixel(FILE *soubor, unsigned char *pixel)
 {
     int znak;
+    /* Pixel je jeden znak 0/1; kontrola oddelovace odhali napr. "10". */
     do {
         znak = fgetc(soubor);
     } while (znak != EOF && isspace((unsigned char)znak));
@@ -365,6 +383,7 @@ static bool nacti_pixel(FILE *soubor, unsigned char *pixel)
         return false;
     }
 
+    /* Bez oddelovace by se sousedni cislice mohly tvarit jako dalsi pixel. */
     int oddelovac = fgetc(soubor);
     if (oddelovac != EOF && !isspace((unsigned char)oddelovac)) {
         return false;
@@ -381,6 +400,7 @@ static bool nacti_pixel(FILE *soubor, unsigned char *pixel)
 static bool konec_souboru(FILE *soubor)
 {
     int znak;
+    /* Po ocekavanem poctu pixelu uz muze zustat pouze bile misto. */
     while ((znak = fgetc(soubor)) != EOF) {
         if (!isspace((unsigned char)znak)) {
             return false;
@@ -407,6 +427,7 @@ static bool nacti_obraz(Obrazek *obrazek, const char *nazev_souboru)
 
     size_t vyska;
     size_t sirka;
+    /* Nejdriv nacteme oba rozmery, potom alokujeme a nacteme vsechny pixely. */
     bool platny = nacti_rozmer(soubor, &vyska) &&
                   nacti_rozmer(soubor, &sirka) &&
                   alokuj_obraz(obrazek, vyska, sirka);
@@ -423,6 +444,7 @@ static bool nacti_obraz(Obrazek *obrazek, const char *nazev_souboru)
         }
     }
 
+    /* Zkontrolujeme, ze bitmapa nema zadne dalsi hodnoty navic. */
     if (platny && !konec_souboru(soubor)) {
         platny = false;
     }
@@ -431,6 +453,7 @@ static bool nacti_obraz(Obrazek *obrazek, const char *nazev_souboru)
         platny = false;
     }
 
+    /* Pri chybe uvolnime i castecne nactenou bitmapu. */
     if (!platny) {
         uvolni_obraz(obrazek);
     }
@@ -452,6 +475,7 @@ static void vypis_napovedu(void)
    a nakonec zvoleny prikaz. */
 int main(int pocet_argumentu, char *argumenty[])
 {
+    /* --help je samostatny prikaz bez jmena souboru. */
     if (pocet_argumentu == 2 && strcmp(argumenty[1], "--help") == 0) {
         vypis_napovedu();
         return 0;
@@ -462,6 +486,7 @@ int main(int pocet_argumentu, char *argumenty[])
         return 1;
     }
 
+    /* Pred otevrenim souboru overime prikaz a pocet argumentu. */
     bool test_rezim = strcmp(argumenty[1], "test") == 0;
     bool hledaci_rezim = strcmp(argumenty[1], "hline") == 0 ||
                          strcmp(argumenty[1], "vline") == 0 ||
@@ -471,6 +496,7 @@ int main(int pocet_argumentu, char *argumenty[])
         return 1;
     }
 
+    /* Nulova inicializace zajisti bezpecny stav i pri chybe pri nacteni. */
     Obrazek obrazek = {0};
     if (!nacti_obraz(&obrazek, argumenty[2])) {
         if (test_rezim) {
@@ -481,12 +507,14 @@ int main(int pocet_argumentu, char *argumenty[])
         return 1;
     }
 
+    /* Testovaci rezim po overeni bitmapy pouze vypise stav. */
     if (test_rezim) {
         puts("Valid");
         uvolni_obraz(&obrazek);
         return 0;
     }
 
+    /* Vysledkove body naplni zvolena hledaci funkce. */
     Souradnice zacatek;
     Souradnice konec;
     bool nalezen = false;
