@@ -4,6 +4,15 @@
 a.out
 build
 
+# Prelozene programy a vysledky testu
+projekty/*/t9search
+projekty/*/figsearch
+test-results-*/
+test-full-results/
+
+# Lokalni poznamky
+AGENTS.md
+
 # VS Code
 .vscode/
 
